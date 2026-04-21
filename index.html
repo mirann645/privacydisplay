@@ -1,0 +1,200 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Gelişmiş Privacy Display</title>
+    <style>
+        * {
+            box-sizing: border-box;
+            margin: 0;
+            padding: 0;
+        }
+
+        body {
+            background-color: #f4f4f9;
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            height: 100vh;
+            overflow: hidden;
+        }
+
+        /* KARARTMA KATMANI - Z-index'i çok yüksek, tıklamaları engellemez */
+        #privacy-overlay {
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: 100vw;
+            height: 100vh;
+            background-color: rgba(0, 0, 0, 0);
+            pointer-events: none; /* Altındaki butonlara tıklayabilmek için şart */
+            transition: background-color 0.25s ease-out; /* Yumuşak bir kararma efekti */
+            z-index: 99999; 
+        }
+
+        /* Kontrol Paneli Tasarımı */
+        .control-panel {
+            background: white;
+            padding: 30px;
+            border-radius: 20px;
+            box-shadow: 0 10px 30px rgba(0,0,0,0.1);
+            text-align: center;
+            width: 85%;
+            max-width: 400px;
+            z-index: 10; /* Katmanın altında kalacak ama görünür olacak */
+        }
+
+        h2 {
+            color: #333;
+            margin-bottom: 20px;
+            font-size: 22px;
+        }
+
+        .data-box {
+            margin: 15px 0;
+            padding: 15px;
+            background: #eef2f5;
+            border-radius: 12px;
+        }
+
+        .data-box p {
+            margin: 5px 0;
+            font-size: 16px;
+            color: #555;
+            font-weight: bold;
+        }
+
+        #status-text {
+            color: #888; /* Varsayılan renk */
+        }
+
+        /* Aç/Kapat Butonu */
+        #toggle-btn {
+            margin-top: 20px;
+            padding: 16px 32px;
+            font-size: 18px;
+            font-weight: bold;
+            color: white;
+            background-color: #00C851; /* Başlangıçta yeşil (Açmak için) */
+            border: none;
+            border-radius: 50px;
+            width: 100%;
+            cursor: pointer;
+            box-shadow: 0 4px 15px rgba(0, 200, 81, 0.4);
+            transition: all 0.3s ease;
+        }
+
+        #toggle-btn:active {
+            transform: scale(0.96);
+        }
+    </style>
+</head>
+<body>
+
+    <div id="privacy-overlay"></div>
+
+    <div class="control-panel">
+        <h2>Privacy Display</h2>
+        
+        <div class="data-box">
+            <p>Sistem Durumu: <span id="status-text">KAPALI</span></p>
+            <p>Anlık Açı: <span id="angle-display">0</span>°</p>
+        </div>
+
+        <button id="toggle-btn">Özelliği Aç</button>
+    </div>
+
+    <script>
+        // HTML Elementlerini Seçme
+        const overlay = document.getElementById('privacy-overlay');
+        const angleDisplay = document.getElementById('angle-display');
+        const statusText = document.getElementById('status-text');
+        const toggleBtn = document.getElementById('toggle-btn');
+
+        // Sistemin açık/kapalı durumunu tutan değişken
+        let isFeatureActive = false;
+
+        // Sensör verilerini işleyen ana fonksiyon
+        function handleOrientation(event) {
+            // Eğer özellik kapalıysa hiçbir şey yapma
+            if (!isFeatureActive) return;
+
+            // gamma: Telefonun sol/sağ yatış ekseni. null gelirse 0 kabul et.
+            let rawTilt = event.gamma || 0; 
+            let tilt = Math.round(Math.abs(rawTilt)); // Sadece pozitif dereceyi al
+            
+            angleDisplay.innerText = tilt;
+
+            // 25 DERECE KONTROLÜ
+            if (tilt >= 25) {
+                // Ekranı iyice siyah yap (%96 Karartma)
+                overlay.style.backgroundColor = "rgba(0, 0, 0, 0.96)"; 
+                statusText.innerText = "GİZLENDİ";
+                statusText.style.color = "#ff4444"; // Kırmızı metin
+            } else {
+                // Ekranı normal hale getir (Şeffaf)
+                overlay.style.backgroundColor = "rgba(0, 0, 0, 0)"; 
+                statusText.innerText = "İZLİYOR...";
+                statusText.style.color = "#00C851"; // Yeşil metin
+            }
+        }
+
+        // Aç/Kapat Butonu Mantığı
+        toggleBtn.addEventListener('click', () => {
+            if (!isFeatureActive) {
+                // --- SİSTEMİ AÇ ---
+                
+                // Bazı tarayıcılar (özellikle iOS) sensör için izin ister. 
+                // A33'te genelde direkt çalışır ama modern standartlara uygun kod yazıyoruz.
+                if (typeof DeviceOrientationEvent !== 'undefined' && typeof DeviceOrientationEvent.requestPermission === 'function') {
+                    DeviceOrientationEvent.requestPermission()
+                        .then(permissionState => {
+                            if (permissionState === 'granted') {
+                                activateSystem();
+                            } else {
+                                alert("Sensör izni verilmedi!");
+                            }
+                        }).catch(console.error);
+                } else {
+                    // İzin istemeyen cihazlar için direkt başlat
+                    activateSystem();
+                }
+            } else {
+                // --- SİSTEMİ KAPAT ---
+                deactivateSystem();
+            }
+        });
+
+        function activateSystem() {
+            isFeatureActive = true;
+            window.addEventListener('deviceorientation', handleOrientation);
+            
+            // Arayüzü Güncelle
+            toggleBtn.innerText = "Özelliği Kapat";
+            toggleBtn.style.backgroundColor = "#ff4444"; // Butonu kırmızı yap
+            toggleBtn.style.boxShadow = "0 4px 15px rgba(255, 68, 68, 0.4)";
+            statusText.innerText = "İZLİYOR...";
+            statusText.style.color = "#00C851";
+        }
+
+        function deactivateSystem() {
+            isFeatureActive = false;
+            window.removeEventListener('deviceorientation', handleOrientation);
+            
+            // Ekran kararmış haldeyken kapatıldıysa, katmanı sıfırla
+            overlay.style.backgroundColor = "rgba(0, 0, 0, 0)";
+            angleDisplay.innerText = "0";
+            
+            // Arayüzü Güncelle
+            toggleBtn.innerText = "Özelliği Aç";
+            toggleBtn.style.backgroundColor = "#00C851"; // Butonu yeşil yap
+            toggleBtn.style.boxShadow = "0 4px 15px rgba(0, 200, 81, 0.4)";
+            statusText.innerText = "KAPALI";
+            statusText.style.color = "#888";
+        }
+    </script>
+</body>
+</html>
